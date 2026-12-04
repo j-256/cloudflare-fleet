@@ -85,11 +85,11 @@
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "@playwright/test": "1.65.1",
-    "wrangler": "4.169.0"
+    "wrangler": "4.170.0"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
-    "jose": "6.2.18",
+    "jose": "6.2.19",
     "zod": "4.6.7"
   },
   "overrides": {
