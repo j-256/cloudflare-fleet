@@ -2,10 +2,14 @@ import { z } from "zod"
 import { REVIEW_QUEUE, REVIEW_PAGE_LIMIT } from "./review-queues.mjs"
 
 export const reviewQueueInputSchema = z.strictObject({
-  queue: z.enum(Object.values(REVIEW_QUEUE)).default(REVIEW_QUEUE.MISALIGNMENTS),
-  limit: z.number().int().min(1).max(REVIEW_PAGE_LIMIT.MAX).default(REVIEW_PAGE_LIMIT.DEFAULT),
-  offset: z.number().int().min(0).max(REVIEW_PAGE_LIMIT.MAX_OFFSET).default(0),
-  revision: z.string().regex(/^sha256:[a-f0-9]{64}$/).optional(),
+  queue: z.enum(Object.values(REVIEW_QUEUE)).default(REVIEW_QUEUE.MISALIGNMENTS)
+    .describe("Choose misalignments for governed drift, decisions for ungoverned differences, or reads for unexpected read issues"),
+  limit: z.number().int().min(1).max(REVIEW_PAGE_LIMIT.MAX).default(REVIEW_PAGE_LIMIT.DEFAULT)
+    .describe("Maximum queue items to return"),
+  offset: z.number().int().min(0).max(REVIEW_PAGE_LIMIT.MAX_OFFSET).default(0)
+    .describe("Zero-based item offset within the selected queue. Advance by the previous page's item count and pass its revision"),
+  revision: z.string().regex(/^sha256:[a-f0-9]{64}$/).optional()
+    .describe("Queue revision returned by the previous page, required for a nonzero offset. Restart at offset zero if the queue changes"),
 }).refine((query) => query.offset === 0 || Boolean(query.revision), "Continuation requires the reviewed queue revision")
 
 const summarySchema = z.strictObject({
