@@ -15,7 +15,7 @@ import {
 
 export const hostedReleaseCheckInputSchema = z.strictObject({
   version: z.string().max(100).regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/).describe("Explicit package version of the operator-selected self-hosting archive"),
-  live: z.boolean().optional(),
+  live: z.boolean().optional().describe("Query Cloudflare for the serving deployment and D1 migration state. Omit for local archive and configuration checks"),
   install: z.boolean().optional().describe("Permit a not-yet-created Worker for first-install preflight"),
 })
 export const hostedReleaseVerifyInputSchema = hostedReleaseCheckInputSchema.pick({ version: true })
@@ -89,9 +89,9 @@ export const alignmentCoverageSchema = z.strictObject({
   })).max(50),
 })
 export const activityRecoverySchema = z.strictObject({
-  activityId: identifierSchema,
-  reason: z.string().trim().min(10).max(1000),
-  stoppedClientsAndInspectedResources: z.literal(true),
+  activityId: identifierSchema.describe("Exact pending hosted journal ID from list_activity or get_activity"),
+  reason: z.string().trim().min(10).max(1000).describe("Record why the interrupted operation must be closed with an unknown outcome"),
+  stoppedClientsAndInspectedResources: z.literal(true).describe("Set true after stopping old clients and independently inspecting the affected Cloudflare resources"),
 })
 const zoneIdsSchema = z.array(identifierSchema).min(1).max(100)
 const desiredSchema = z.json().describe("Desired bounded resource definition")
@@ -113,22 +113,39 @@ export const workerIntentSchema = z.strictObject({
   owner: z.string().min(1).max(1000).nullable().optional(),
   reconciliation: z.string().min(1).max(1000).nullable().optional(),
 })
+const exactWorkerName = workerNameSchema.describe("Exact deployed Worker name")
 const workerFindingSchema = z.string().max(256).regex(WORKER_FINDING_PATTERN)
+  .describe("Supported Worker trigger finding ID from the fleet audit")
 const workerInspectionFields = {
-  start: z.iso.datetime({ offset: true }).optional(),
-  end: z.iso.datetime({ offset: true }).optional(),
-  cursor: identifierSchema.optional(),
-  limit: z.number().int().min(1).max(200).default(50),
-  zoneIds: z.array(identifierSchema).max(20).optional(),
-  logs: z.boolean().default(true),
+  start: z.iso.datetime({ offset: true }).optional().describe("Start of the bounded past log window, with timezone"),
+  end: z.iso.datetime({ offset: true }).optional().describe("End of the bounded past log window, with timezone"),
+  cursor: identifierSchema.optional().describe("Log continuation cursor from the previous page. Keep the original start and end"),
+  limit: z.number().int().min(1).max(200).default(50).describe("Maximum Worker log records requested for evidence"),
+  zoneIds: z.array(identifierSchema).max(20).optional().describe("Zone IDs to scope Worker route inspection"),
+  logs: z.boolean().default(true).describe("Include invocation evidence. Set false to inspect configuration without querying logs"),
 }
 export const workerInspectionSchema = z.union([
-  z.strictObject({ ...workerInspectionFields, worker: workerNameSchema, findingId: workerFindingSchema.optional() }),
-  z.strictObject({ ...workerInspectionFields, worker: workerNameSchema.optional(), findingId: workerFindingSchema }),
+  z.strictObject({ ...workerInspectionFields, worker: exactWorkerName, findingId: workerFindingSchema.optional() }),
+  z.strictObject({ ...workerInspectionFields, worker: exactWorkerName.optional(), findingId: workerFindingSchema }),
 ]).describe("Provide worker (an exact Worker name) or findingId (a supported Worker trigger finding ID); when both are supplied they must identify the same Worker")
-export const workerIntentInputSchema = z.strictObject({ worker: workerNameSchema, intent: workerIntentSchema, expectedRevision: z.string().max(64) })
-export const workerHistorySchema = z.strictObject({ worker: workerNameSchema, offset: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(50).optional() })
-export const workerVerificationSchema = z.strictObject({ worker: workerNameSchema, activityId: identifierSchema, start: z.iso.datetime({ offset: true }).optional(), end: z.iso.datetime({ offset: true }).optional(), limit: z.number().int().min(1).max(200).optional(), zoneIds: z.array(identifierSchema).max(20).optional() })
+export const workerIntentInputSchema = z.strictObject({
+  worker: exactWorkerName,
+  intent: workerIntentSchema.describe("Desired Cron schedule mode and set, owning configuration, and reconciliation step"),
+  expectedRevision: z.string().max(64).describe("Worker records revision returned by list_worker_incidents"),
+})
+export const workerHistorySchema = z.strictObject({
+  worker: exactWorkerName,
+  offset: z.number().int().nonnegative().optional().describe("Zero-based incident offset. Use nextOffset from the previous page"),
+  limit: z.number().int().min(1).max(50).optional().describe("Maximum incident records in this page"),
+})
+export const workerVerificationSchema = z.strictObject({
+  worker: exactWorkerName,
+  activityId: identifierSchema.describe("Exact verified schedule-change activity ID for this Worker"),
+  start: z.iso.datetime({ offset: true }).optional().describe("Requested observation start with timezone. Evidence starts no earlier than the Cron propagation deadline"),
+  end: z.iso.datetime({ offset: true }).optional().describe("Observation end with timezone, no later than now. Omit to use the current time"),
+  limit: z.number().int().min(1).max(200).optional().describe("Maximum Worker log records requested for evidence"),
+  zoneIds: z.array(identifierSchema).max(20).optional().describe("Zone IDs to scope Worker route inspection"),
+})
 
 const workerReadSchema = (value) => z.looseObject({
   status: z.enum(["observed", "unknown", "not-requested"]),
@@ -497,7 +514,7 @@ export const facetIntentRequestSchema = z.strictObject({
 })
 
 export const activityUndoInputSchema = z.strictObject({
-  activityId: identifierSchema,
+  activityId: identifierSchema.describe("Exact verified reversible activity ID from list_activity or get_activity"),
 })
 
 export const runtimeStatusInputSchema = z.strictObject({

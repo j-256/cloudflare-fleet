@@ -101,7 +101,7 @@ const facetSelectorSchema = z.strictObject({
 const selectorSchema = z.union([
   policySelectorSchema,
   facetSelectorSchema,
-])
+]).describe("Saved policy ID or exact facet selector, optionally scoped to zone IDs")
 const selectorsSchema = z.array(selectorSchema).min(1).max(20)
 const emptyInputSchema = z.strictObject({})
 const selectorInputSchema = z.strictObject({
@@ -121,7 +121,7 @@ const intentApplyInputSchema = intentInputSchema.extend({
   planDigest: digestSchema.describe("Exact digest returned by plan_fleet_intent"),
 })
 const changeInputSchema = z.strictObject({
-  change: fleetChangeSchema,
+  change: fleetChangeSchema.describe("One direct change selected by kind, with exact target identifiers and the desired values for that kind"),
 })
 const changeApplyInputSchema = changeInputSchema.extend({
   planDigest: digestSchema.describe("Exact digest returned by plan_fleet_change"),
@@ -326,7 +326,9 @@ const adoptionRequestSchema = z.object({
     zones: z.array(adoptionZoneSchema).min(1),
   })).optional(),
 })
-const adoptionPlanInputSchema = z.strictObject({ request: adoptionRequestSchema })
+const adoptionPlanInputSchema = z.strictObject({
+  request: adoptionRequestSchema.describe("Candidates from list_adoption_candidates to govern, with optional policy overrides and zone exemptions"),
+})
 const adoptionApplyInputSchema = adoptionPlanInputSchema.extend({
   planDigest: digestSchema.describe("Exact digest returned by plan_fleet_adoption"),
 })
@@ -885,7 +887,7 @@ export function createFleetMcpServer(options = {}) {
     {
       capabilities: { tools: {} },
       inputRequired: { maxRounds: 2 },
-      instructions: "Start outstanding-work review with list_review_queue. Misalignments, undecided differences, and read issues are distinct queues. Counts use facets, not zone cells. summary.ungovernedFacets equals decisions plus decisionsAwaitingReads; the latter need more readable evidence before appearing as decisions. Small affected scopes name every zone; larger scopes carry representative samples and an explicit zoneCount. Each governed observed sample carries its applicable zone-materialized expected summary; bounded summaries never replace complete inspection or reviewed write plans. Empty results require configured intent and complete readable scope before an alignment claim; preserve expected gaps and unresolved policy evidence. Use revision-bound continuation, then existing inspect, plan, confirm, apply, verification and recovery tools. Start retrieval with list_zones, list_fleet_policies, list_activity or the fleet://catalog/retrieval resource. Use list_resources for exact provider IDs and list_facets for normalized keys, then inspect_facet to explain observed state and governing intent. Summaries are the default; use detail tools and explicit full views only when needed. Cursors bind account, query and revision; restart without cursor after a revision change. Honor coverage, truncation and freshness fields. Stored history does not prove present resource state. A saved policy whose facet is unavailable remains unresolved; matching and actionable counts must not be inferred from that absence. Inspect and edit its saved intent through get_fleet_policy and the intent plan/apply workflow. Alignment planning reads only the selected surfaces and rule phases across all account zones, preserving source discovery and policy composition. Incomplete coverage is blocked, never proof of absence or alignment. Preserve error.diagnostics including the hosted requestId when reporting failures; timeout errors do not prove a write made no changes. Inspect activity and resources before considering another write. Start with get_runtime_status when setup, paths, credentials, or permissions are uncertain. CLOUDFLARE_FLEET_URL selects the shared hosted D1 backend with no local fallback; only an explicit local backend uses private files. Use check_hosted_release for an explicitly selected locked self-hosting archive before an operator deploy, and verify_hosted_release afterward. These read-only checks use the operator-configured release directory and Wrangler configuration, never deploy or migrate, and live checks require local Cloudflare read credentials. Post-deployment verification also requires hosted Access credentials. Use get_fleet_state for export or archive inspection and plan_state_reconciliation/apply_state_reconciliation for reviewed history-preserving migration. Stop old clients and independently inspect affected resources before plan_activity_recovery/apply_activity_recovery closes an interrupted pending journal with an unknown outcome, never a verified result. Use read and plan tools before mutations. GET reads honor Retry-After with bounded retries and a shared cooldown within each API client; cancellation stops waiting reads before dispatch, and mutation requests are never automatically retried. Call inspect_worker with worker (exact name) or findingId (supported trigger finding ID), never an empty selector or worker_name, and a bounded past window. Read each version's handlerEvidence independently of its other metadata: assets-only-metadata identifies the recognized no-script static-assets shape; other missing handlers remain unknown. Preserve fixed reasonCode/reason diagnostics without assuming an upstream permission failure. Log counts deduplicate current $metadata.requestId and legacy $workers.requestId invocation records within each page, excluding console messages; they are not total HTTP failure rates. CPU/wall time are bounded observed execution milliseconds, not scheduler delay. Effective logging.enabled uses nested logs.enabled before legacy observability.enabled; observabilityEnabled preserves the legacy setting, and persist and headSamplingRate report explicit settings or unknowns. logs:false explicitly skips that read. Record and verify Worker incidents explicitly to preserve assessment history. Use plan_worker_intent and apply_worker_intent for disabled, exact, or unmanaged schedule intent with owning deployment configuration and reconciliation. Use worker-schedules-update through plan_fleet_change and apply_fleet_change for schedule-only writes, then verify_worker_incident after propagation and the activity undo tools for guarded recovery. Configuration acceptance is not observed health. No Worker source, arbitrary local paths or raw log payloads are exposed. Use describe_zone_alias_policy for the strict reusable canonical-web-passthrough facet and describe_hostname_scoped_rate_limit_policy for the paired Free-plan rate rule and host-scope skip, then persist either through plan_fleet_intent and apply_fleet_intent. Remediate drift through the ordinary alignment tools. Use plan_facet_intent and apply_facet_intent to accept each selected zone's exact current state, including absence, or assign a source value to several groups at once without composing a full JSON document. Use saved mode with policyId to change coverage while preserving an existing expectation, including custom values. These operations refresh the selected surfaces, replace conflicting exceptions inside the chosen scope, preserve outside intent unless absentOutside is explicit, and persist intent only. Save get_fleet_intent before changes for recovery through revision-safe plan_fleet_intent/apply_fleet_intent. Use list_adoption_candidates to see ungoverned facets and coverage gaps with named outlier zones, then plan_fleet_adoption and apply_fleet_adoption to govern them; adoption persists intent, not Cloudflare resources, and defaults new presence to required so gaps surface as drift. Copy rules between zones through plan_fleet_change and apply_fleet_change with kind ruleset-rule-copy, exact source IDs from list_resources, and explicit targetZoneIds; dashboard selections are irrelevant. Portability restrictions remain visible and block unsafe dependency remapping. Use plan_fleet_changes and apply_fleet_changes when several bounded direct changes belong to one operator-approved outcome; one blocked or overlapping member blocks the batch, and Worker schedules stay on their dedicated single-change workflow. Persistence-only tools verify saved state without Cloudflare writes. Every apply tool binds the exact request to signed elicitation state, presents compact changed-leaf operation reviews, replans under the shared write lock, journals Cloudflare writes before execution, and verifies affected live resources. Single-change tools require each bounded review field to be approved. Explicit batch tools require every paginated review field to be marked reviewed and one separate final whole-batch approval; review acknowledgements never authorize writes. Navigate between fields to see every operation, and resize a clipped client window or use the CLI/dashboard rather than approving hidden content. Fleet intent persistence is revision-safe and guarded undo is blocked when live state drifts.",
+      instructions: "Start outstanding-work review with list_review_queue. Misalignments, undecided differences, and read issues are distinct queues. Counts use facets, not zone cells. summary.ungovernedFacets equals decisions plus decisionsAwaitingReads; the latter need more readable evidence before appearing as decisions. Small affected scopes name every zone; larger scopes carry representative samples and an explicit zoneCount. Each governed observed sample carries its applicable zone-materialized expected summary; bounded summaries never replace complete inspection or reviewed write plans. Empty results require configured intent and complete readable scope before an alignment claim; preserve expected gaps and unresolved policy evidence. Use revision-bound continuation, then existing inspect, plan, confirm, apply, verification and recovery tools. Start retrieval with list_zones, list_fleet_policies, list_activity or the fleet://catalog/retrieval resource. Use list_resources for exact provider IDs and list_facets for normalized keys, then inspect_facet to explain observed state and governing intent. Summaries are the default; use detail tools and explicit full views only when needed. Cursors bind account, query and revision; restart without cursor after a revision change. Honor coverage, truncation and freshness fields. Stored history does not prove present resource state. A saved policy whose facet is unavailable remains unresolved; matching and actionable counts must not be inferred from that absence. Inspect and edit its saved intent through get_fleet_policy and the intent plan/apply workflow. Alignment planning reads only the selected surfaces and rule phases across all account zones, preserving source discovery and policy composition. Incomplete coverage is blocked, never proof of absence or alignment. Preserve error.diagnostics including the hosted requestId when reporting failures; timeout errors do not prove a write made no changes. Inspect activity and resources before considering another write. Start with get_runtime_status when setup, paths, credentials, or permissions are uncertain. CLOUDFLARE_FLEET_URL selects the shared hosted D1 backend with no local fallback; only an explicit local backend uses private files. Use check_hosted_release for an explicitly selected locked self-hosting archive before an operator deploy, and verify_hosted_release afterward. These read-only checks use the operator-configured release directory and Wrangler configuration, never deploy or migrate, and live checks require local Cloudflare read credentials. Post-deployment verification also requires hosted Access credentials. Use get_fleet_state for export or archive inspection and plan_state_reconciliation/apply_state_reconciliation for reviewed history-preserving migration. Use plan_activity_recovery/apply_activity_recovery to close an interrupted pending journal with an unknown outcome after stopping old clients and independently inspecting affected resources. Use the activity undo tools for a verified reversible write. Use read and plan tools before mutations. GET reads honor Retry-After with bounded retries and a shared cooldown within each API client; cancellation stops waiting reads before dispatch, and mutation requests are never automatically retried. Call inspect_worker with worker (exact name) or findingId (supported trigger finding ID), never an empty selector or worker_name, and a bounded past window. Read each version's handlerEvidence independently of its other metadata: assets-only-metadata identifies the recognized no-script static-assets shape; other missing handlers remain unknown. Preserve fixed reasonCode/reason diagnostics without assuming an upstream permission failure. Log counts deduplicate current $metadata.requestId and legacy $workers.requestId invocation records within each page, excluding console messages; they are not total HTTP failure rates. CPU/wall time are bounded observed execution milliseconds, not scheduler delay. Effective logging.enabled uses nested logs.enabled before legacy observability.enabled; observabilityEnabled preserves the legacy setting, and persist and headSamplingRate report explicit settings or unknowns. logs:false explicitly skips that read. Record and verify Worker incidents explicitly to preserve assessment history. Use plan_worker_intent and apply_worker_intent for disabled, exact, or unmanaged schedule intent with owning deployment configuration and reconciliation. Use worker-schedules-update through plan_fleet_change and apply_fleet_change for schedule-only writes, then verify_worker_incident after propagation and the activity undo tools for guarded recovery. Configuration acceptance is not observed health. No Worker source, arbitrary local paths or raw log payloads are exposed. Use describe_zone_alias_policy for the strict reusable canonical-web-passthrough facet and describe_hostname_scoped_rate_limit_policy for the paired Free-plan rate rule and host-scope skip, then persist either through plan_fleet_intent and apply_fleet_intent. Remediate drift through the ordinary alignment tools. Use plan_facet_intent and apply_facet_intent to accept each selected zone's exact current state, including absence, or assign a source value to several groups at once without composing a full JSON document. Use saved mode with policyId to change coverage while preserving an existing expectation, including custom values. These operations refresh the selected surfaces, replace conflicting exceptions inside the chosen scope, preserve outside intent unless absentOutside is explicit, and persist intent only. Save get_fleet_intent before changes for recovery through revision-safe plan_fleet_intent/apply_fleet_intent. Use list_adoption_candidates to see ungoverned facets and coverage gaps with named outlier zones, then plan_fleet_adoption and apply_fleet_adoption to govern them; adoption persists intent, not Cloudflare resources, and defaults new presence to required so gaps surface as drift. Use plan_alignment/apply_alignment or apply_alignments to enforce saved intent. Use plan_fleet_change/apply_fleet_change for an independently specified edit. Copy rules between zones through plan_fleet_change and apply_fleet_change with kind ruleset-rule-copy, exact source IDs from list_resources, and explicit targetZoneIds; dashboard selections are irrelevant. Portability restrictions remain visible and block unsafe dependency remapping. Use plan_fleet_changes and apply_fleet_changes when several bounded direct changes belong to one operator-approved outcome; one blocked or overlapping member blocks the batch, and Worker schedules stay on their dedicated single-change workflow. Persistence-only tools verify saved state without Cloudflare writes. Every apply tool binds the exact request to signed elicitation state, presents compact changed-leaf operation reviews, replans under the shared write lock, journals Cloudflare writes before execution, and verifies affected live resources. Single-change tools require each bounded review field to be approved. Explicit batch tools require every paginated review field to be marked reviewed and one separate final whole-batch approval; review acknowledgements never authorize writes. Navigate between fields to see every operation, and resize a clipped client window or use the CLI/dashboard rather than approving hidden content. Fleet intent persistence is revision-safe and guarded undo is blocked when live state drifts.",
       requestState: { verify: requestStateCodec.verify },
     },
   )
@@ -1046,7 +1048,10 @@ export function createFleetMcpServer(options = {}) {
       return toolResult(result, summary)
     }, secrets),
   )
-  const stateRequestSchema = z.strictObject({ state: z.json(), intentSource: z.enum(["incoming", "hosted"]) })
+  const stateRequestSchema = z.strictObject({
+    state: z.json().describe("Complete account-scoped state export from get_fleet_state for comparison with hosted state"),
+    intentSource: z.enum(["incoming", "hosted"]).describe("Choose which complete intent document to keep when reconciling history"),
+  })
   for (const [name, verify] of [["check_hosted_release", false], ["verify_hosted_release", true]]) {
     server.registerTool(name, {
       title: verify ? "Verify the selected self-hosted release" : "Inspect self-hosting release prerequisites",
@@ -1070,14 +1075,14 @@ export function createFleetMcpServer(options = {}) {
     title: "Export selected Fleet state or a hosted recovery archive",
     description: "Read the complete account-scoped state for backup and reviewed reconciliation, plus bounded hosted archive metadata. Never writes Cloudflare configuration.",
     annotations: READ_ONLY_EXTERNAL_ANNOTATIONS,
-    inputSchema: z.strictObject({ archiveId: identifierSchema.optional() }), outputSchema: stateOutputSchema,
+    inputSchema: z.strictObject({ archiveId: identifierSchema.optional().describe("Exact hosted archive ID from a previous export. Omit to export current state") }), outputSchema: stateOutputSchema,
   }, safeToolHandler(async ({ archiveId }) => {
     const result = await service.getState(archiveId)
     return toolResult(result, "Fleet state exported from the selected backend")
   }, secrets))
   server.registerTool("plan_state_reconciliation", {
     title: "Plan shared Fleet state reconciliation",
-    description: "Compare incoming and hosted state. Explicitly choose incoming or hosted intent; preserve distinct activity and incident records, reject conflicting identities and pending operations, and bind both complete inputs to the review digest.",
+    description: "Prepare a hosted state migration or archive restore from a complete account export. Choose which intent document to keep, combine distinct activity and incident records, and return a review digest. Pending activity blocks reconciliation. Use plan_activity_recovery to review an interrupted journal separately.",
     annotations: READ_ONLY_EXTERNAL_ANNOTATIONS, inputSchema: stateRequestSchema, outputSchema: stateOutputSchema,
   }, safeToolHandler(async (input) => {
     const result = await service.planState(input)
@@ -1085,9 +1090,9 @@ export function createFleetMcpServer(options = {}) {
   }, secrets))
   server.registerTool("apply_state_reconciliation", {
     title: "Apply reviewed Fleet state reconciliation",
-    description: "After signed interactive approval, replan under hosted exclusion, reject changed revisions, preserve all history, archive the previous hosted state, and verify persisted documents. Does not modify Cloudflare resources.",
+    description: "Commit a reviewed hosted state migration or archive restore using the same export and intent choice from plan_state_reconciliation. After signed approval, replan under the lock, reject changed revisions, archive previous state, and verify saved documents. This writes hosted Fleet storage only.",
     annotations: APPLY_ANNOTATIONS,
-    inputSchema: stateRequestSchema.extend({ planDigest: digestSchema }), outputSchema: stateOutputSchema,
+    inputSchema: stateRequestSchema.extend({ planDigest: digestSchema.describe("Exact digest returned by plan_state_reconciliation") }), outputSchema: stateOutputSchema,
   }, reviewedMutationHandler({
     action: "state-reconciliation-apply", toolName: "apply_state_reconciliation", title: "Fleet state reconciliation",
     request: ({ planDigest: _digest, ...input }) => input,
@@ -1097,14 +1102,14 @@ export function createFleetMcpServer(options = {}) {
 
   server.registerTool("plan_activity_recovery", {
     title: "Review an interrupted hosted activity",
-    description: "Requires an expired lease, the pending activity ID, an investigation reason, and confirmation that old clients are stopped and affected resources inspected. Preserves unknown outcomes without retrying or claiming verification.",
+    description: "Prepare review to close one interrupted hosted write journal after its lease expires. Find the pending ID with list_activity, stop old clients, and independently inspect affected resources before acknowledging the investigation. The plan preserves the original operation with an unknown outcome. Use plan_activity_undo for a verified reversible write or plan_state_reconciliation for a state migration or restore.",
     annotations: READ_ONLY_EXTERNAL_ANNOTATIONS, inputSchema: activityRecoverySchema, outputSchema: stateOutputSchema,
   }, safeToolHandler(async (input) => toolResult(await service.planRecovery(input), "Interrupted activity recovery review prepared"), secrets))
   server.registerTool("apply_activity_recovery", {
     title: "Close an interrupted hosted activity after review",
-    description: "Signed approval binds the exact pending journal and operator acknowledgement. Requires an inactive lease, retains the original plans with an unknown-outcome failure and no automatic undo, verifies persistence, and unblocks subsequent reviewed writes. Does not change Cloudflare resources.",
+    description: "Close one interrupted hosted write journal with an unknown outcome. Pass the same investigation inputs and digest from plan_activity_recovery. After signed approval, recheck the lease and exact pending journal, retain the original plans with automatic undo unavailable, and verify the journal update. This writes Fleet storage only and unblocks later reviewed writes. Use apply_activity_undo for a verified reversible write.",
     annotations: APPLY_ANNOTATIONS,
-    inputSchema: activityRecoverySchema.extend({ planDigest: digestSchema }), outputSchema: stateOutputSchema,
+    inputSchema: activityRecoverySchema.extend({ planDigest: digestSchema.describe("Exact digest returned by plan_activity_recovery") }), outputSchema: stateOutputSchema,
   }, reviewedMutationHandler({
     action: "activity-recovery-apply", toolName: "apply_activity_recovery", title: "Interrupted Fleet activity",
     request: ({ planDigest: _digest, ...input }) => input,
@@ -1137,7 +1142,10 @@ export function createFleetMcpServer(options = {}) {
     title: "Save reviewed Worker schedule intent",
     description: "Persist only the exact reviewed schedule intent after signed interactive confirmation and revision checking. Does not modify deployment files or Cloudflare schedules.",
     annotations: stateApplyAnnotations,
-    inputSchema: z.strictObject({ input: workerIntentInputSchema, planDigest: digestSchema }),
+    inputSchema: z.strictObject({
+      input: workerIntentInputSchema.describe("Same Worker, desired schedule intent, and records revision used for the plan"),
+      planDigest: digestSchema.describe("Exact digest returned by plan_worker_intent"),
+    }),
     outputSchema: workerOutputSchema,
   }, reviewedMutationHandler({
     action: "worker-intent-apply", toolName: "apply_worker_intent", title: "Worker schedule intent",
@@ -1152,7 +1160,7 @@ export function createFleetMcpServer(options = {}) {
       annotations: READ_ONLY_EXTERNAL_ANNOTATIONS,
       description: "Audit live Cloudflare fleet posture without writing, including canonical alias redirect semantics and independent web attachments. Deep mode adds bounded account, delegation, endpoint, and dependency checks, including independent Worker Cron/handler mismatches with explicit unknown coverage when metadata is missing. All-invocation errors are not HTTP failure rates.",
       inputSchema: z.strictObject({
-        deep: z.boolean().default(false),
+        deep: z.boolean().default(false).describe("Include additional account, endpoint, delegation, and dependency checks"),
       }),
       outputSchema: auditOutputSchema,
       title: "Audit Cloudflare fleet",
@@ -1267,7 +1275,9 @@ export function createFleetMcpServer(options = {}) {
   server.registerTool("plan_facet_intent", {
     annotations: READ_ONLY_EXTERNAL_ANNOTATIONS,
     description: "Read selected facets live and prepare exact current-state acceptance or one observed value for multiple groups. Required reads must complete. Selected scope replaces conflicting exceptions; unrelated facets and outside scope remain. No Cloudflare writes. Save get_fleet_intent before editing for revision-safe recovery through the intent plan/apply tools.",
-    inputSchema: z.object({ request: facetIntentRequestSchema }),
+    inputSchema: z.object({
+      request: facetIntentRequestSchema.describe("Exact facets, target scopes, and the mode for selecting their expected state"),
+    }),
     outputSchema: planOutputSchema,
     title: "Plan intent for selected facets and groups",
   }, safeToolHandler(async ({ request }) => {
@@ -1278,7 +1288,10 @@ export function createFleetMcpServer(options = {}) {
   server.registerTool("apply_facet_intent", {
     annotations: stateApplyAnnotations,
     description: "Save reviewed current-state or multi-group facet intent after signed confirmation. Re-read live values and intent under the shared lock; changed state invalidates the digest. This changes saved intent only.",
-    inputSchema: z.object({ request: facetIntentRequestSchema, planDigest: digestSchema }),
+    inputSchema: z.object({
+      request: facetIntentRequestSchema.describe("Same facets, scopes, and expectation mode used for the plan"),
+      planDigest: digestSchema.describe("Exact digest returned by plan_facet_intent"),
+    }),
     outputSchema: applyOutputSchema,
     title: "Save reviewed facet intent",
   }, reviewedMutationHandler({
@@ -1392,7 +1405,7 @@ export function createFleetMcpServer(options = {}) {
     "plan_alignment",
     {
       annotations: READ_ONLY_EXTERNAL_ANNOTATIONS,
-      description: "Prepare an exact intent alignment from fresh full and scoped Cloudflare reads without writing.",
+      description: "Preview how to bring one policy or facet back into line with saved Fleet intent. Use inspect_facet to understand the observed state or plan_fleet_change for an independently specified Cloudflare edit. Fresh reads produce a review digest for apply_alignment.",
       inputSchema: selectorInputSchema,
       outputSchema: planOutputSchema,
       title: "Plan fleet intent alignment",
@@ -1530,7 +1543,7 @@ export function createFleetMcpServer(options = {}) {
     "apply_alignments",
     {
       annotations: APPLY_ANNOTATIONS,
-      description: "Plan and apply several alignment selectors through bounded required review pages and a separate final approval, one signed batch digest, a fresh composed replan, pending journaling, sequential writes, and scoped verification.",
+      description: "Bring several policies or facets into line with saved Fleet intent in one reviewed batch. Pass distinct selectors from list_alignment_candidates or inspect_facet. Use plan_alignment and apply_alignment for a single selector, or plan_fleet_changes for a batch of independently specified edits. Review every page and approve the whole batch before fresh replanning, journaled Cloudflare writes, and scoped verification.",
       inputSchema: batchApplyInputSchema,
       outputSchema: applyOutputSchema,
       title: "Apply reviewed fleet alignment batch",
@@ -1654,7 +1667,7 @@ export function createFleetMcpServer(options = {}) {
     "plan_fleet_change",
     {
       annotations: READ_ONLY_EXTERNAL_ANNOTATIONS,
-      description: "Prepare a bounded direct operator change from purpose-built fresh Cloudflare reads and safe dashboard plan builders without writing. Raw HTTP methods and paths are not accepted.",
+      description: "Preview one independently specified Cloudflare edit, such as updating a DNS record, zone setting, email routing rule, ruleset rule, or Worker schedule. Select the change kind and supply its required values and exact identifiers. Use list_resources to resolve resource IDs, plan_alignment to enforce saved intent, or plan_fleet_changes for several direct edits. Fresh scoped reads produce a digest for apply_fleet_change before any write.",
       inputSchema: changeInputSchema,
       outputSchema: planOutputSchema,
       title: "Plan bounded fleet change",
