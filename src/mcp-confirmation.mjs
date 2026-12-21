@@ -22,11 +22,7 @@ const MAX_CONTINUATION_INDENT = 8
 const NON_ASCII_CELL_BUDGET = 2
 const STRING_CHANGE_CONTEXT_LENGTH = 40
 const STRING_CHANGE_INLINE_LENGTH = 120
-// A leaf value longer than this renders as a summary (length, digest, head)
-// instead of its full text, so one large field such as a multi-KB rule
-// expression cannot explode an operation across many approval pages; the
-// plan digest still binds the exact bytes, and the per-value digest lets a
-// reviewer cross-check a specific value against the plan output
+// Keep other large leaves compact while showing the full rule predicate
 const VALUE_SUMMARY_THRESHOLD = 120
 const VALUE_SUMMARY_PREVIEW_LENGTH = 48
 const VALUE_SUMMARY_DIGEST_LENGTH = 12
@@ -226,12 +222,39 @@ function compactStringChange(path, current, desired) {
   return lines
 }
 
+// Mark source lines and continuations separately so rule text cannot pose as a form heading
+function leafLines(path, value, prefix = "") {
+  const label = `${prefix}${path}:`
+  if (!/(^|\.)expression$/.test(path) || typeof value !== "string"
+    || (!value.includes("\n") && jsonValue(value).length <= VALUE_SUMMARY_THRESHOLD)) {
+    return [`${label} ${summarizeValue(value)}`]
+  }
+  const lines = [label]
+  for (const line of value.split("\n")) {
+    let rest = escapeControls(line)
+    let marker = "| "
+    // Snapshot and change lines both receive two spaces of outer indentation
+    const width = CONFIRMATION_LINE_WIDTH - marker.length - 2
+    while (true) {
+      const end = lineBreakOffset(rest, width)
+      if (end === rest.length) break
+      const space = rest.lastIndexOf(" ", end - 1)
+      const split = space > 0 ? space : end
+      lines.push(marker + rest.slice(0, split))
+      rest = rest.slice(split)
+      marker = "> "
+    }
+    lines.push(marker + rest)
+  }
+  return lines
+}
+
 function formatChangeEntry(entry) {
   if (entry.kind === "add") {
-    return [`+ ${entry.path}: ${summarizeValue(entry.value)}`]
+    return leafLines(entry.path, entry.value, "+ ")
   }
   if (entry.kind === "remove") {
-    return [`- ${entry.path}: ${summarizeValue(entry.value)}`]
+    return leafLines(entry.path, entry.value, "- ")
   }
   if (typeof entry.current === "string" && typeof entry.desired === "string") {
     return compactStringChange(entry.path, entry.current, entry.desired)
@@ -241,13 +264,13 @@ function formatChangeEntry(entry) {
   ]
 }
 
-function lineBreakOffset(line) {
+function lineBreakOffset(line, limit = CONFIRMATION_LINE_WIDTH) {
   let width = 0
   let offset = 0
   for (const point of line) {
     // Conservatively reserve two cells for non-ASCII terminal glyphs
     const cells = point.codePointAt(0) <= 0x7f ? 1 : NON_ASCII_CELL_BUDGET
-    if (width + cells > CONFIRMATION_LINE_WIDTH) break
+    if (width + cells > limit) break
     width += cells
     offset += point.length
   }
@@ -272,11 +295,15 @@ function wrapLine(line) {
   return lines
 }
 
+function escapeControls(text) {
+  return text.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/gu, (point) => (
+    `\\u${point.codePointAt(0).toString(16).padStart(4, "0")}`
+  ))
+}
+
 function wrapLines(lines) {
   return lines.flatMap((line) => String(line).split(/\r?\n/u)
-    .flatMap((part) => wrapLine(part.replace(/[\u0000-\u001f\u007f-\u009f]/gu, (point) => (
-      `\\u${point.codePointAt(0).toString(16).padStart(4, "0")}`
-    )))))
+    .flatMap((part) => wrapLine(escapeControls(part))))
 }
 
 function snapshotLines(label, value) {
@@ -285,9 +312,9 @@ function snapshotLines(label, value) {
   }
   return [
     `${label}:`,
-    ...valueEntries(value).map((entry) => (
-      `  ${entry.path || "value"}: ${summarizeValue(entry.value)}`
-    )),
+    ...valueEntries(value)
+      .flatMap((entry) => leafLines(entry.path || "value", entry.value))
+      .map((line) => `  ${line}`),
   ]
 }
 
@@ -346,8 +373,19 @@ function operationValueLines(operation) {
     return snapshotLines("Delete", operation.currentValue)
   }
   if (operation.method === HTTP_METHOD.CREATE) {
+    const context = operation.currentValue
+    const appendRule = operation.path.endsWith("/rules") && Array.isArray(context?.ruleIds)
+      && Object.keys(context).length === 1
+    if (appendRule && isObject(operation.body)) {
+      const { description, ...fields } = operation.body
+      const inTitle = typeof description === "string" && operation.label === `Create ${description}`
+      return [
+        `Existing rules: ${context.ruleIds.length}`,
+        ...snapshotLines("Create", inTitle ? fields : operation.body),
+      ]
+    }
     return [
-      ...(hasCurrent ? snapshotLines("Context", operation.currentValue) : []),
+      ...(hasCurrent ? snapshotLines("Context", context) : []),
       ...(hasBody ? snapshotLines("Create", operation.body) : []),
     ]
   }
