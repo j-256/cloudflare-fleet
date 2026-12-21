@@ -144,14 +144,13 @@ test("MCP confirmation keeps a DNS deletion readable on one review field", () =>
   assert.ok(visibleContentLineCount(form, "review_1") <= 20)
 })
 
-test("MCP confirmation summarizes an oversized operation value onto one review field", () => {
-  const expression = `(${"x".repeat(3000)})`
+test("MCP confirmation still summarizes large non-expression values", () => {
+  const description = `(${"x".repeat(3000)})`
   const form = confirmationForm([{
     body: {
       action: "block",
-      description: "oversized rule",
       enabled: true,
-      expression,
+      description,
     },
     label: "Create a large rule",
     method: "POST",
@@ -166,14 +165,14 @@ test("MCP confirmation summarizes an oversized operation value onto one review f
   assert.match(field.description, /action: "block"/)
   assert.match(
     field.description,
-    new RegExp(`expression: <large string, ${expression.length} chars, sha256:[a-f0-9]{12}`),
+    new RegExp(`description: <large string, ${description.length} chars, sha256:[a-f0-9]{12}`),
   )
   assert.match(field.description, /head:/)
   assert.doesNotMatch(field.description, /x{200}/)
   assert.ok(field.description.split("\n").every((line) => line.length <= 76))
 })
 
-test("MCP confirmation pages a shared-WAF entrypoint while retaining its summarized expression", () => {
+test("MCP confirmation pages a shared-WAF entrypoint with the full nested expression", () => {
   const antiScanner = "( ( lower(http.request.uri.path) contains \"/.\" )"
     + " or lower(http.request.uri.path) contains \".php\"".repeat(80)
     + ")"
@@ -214,11 +213,69 @@ test("MCP confirmation pages a shared-WAF entrypoint while retaining its summari
     description,
     /rules\[1\]\.description: "\[fleet\] cf-waf-deploy: anti-scanner block"/,
   )
-  assert.match(
-    description,
-    /rules\[1\]\.expression: <large string, \d+ chars, sha256:[a-f0-9]{12}/,
-  )
-  assert.doesNotMatch(description, /\.php/)
+  assert.match(description, /rules\[1\]\.expression:/)
+  assert.equal(description.match(/\.php/g).length, 80)
+  assert.doesNotMatch(description, /large string/)
+})
+
+test("MCP rule creation shows every clause and keeps existing IDs out of the way", () => {
+  const expression = [
+    '(http.host eq "app.example" and (',
+    '  (http.request.uri.path eq "/events" and http.request.method ne "POST") or',
+    '  (http.request.uri.path in {"/api/display" "/api/edit" "/api/read" "/api/archive"} and',
+    '    not any(http.request.headers["x-example"][*] ne ""))',
+    '))',
+  ].join("\n")
+  const operation = {
+    body: { description: "Protect endpoints", action: "block", enabled: true, expression },
+    currentValue: { ruleIds: [RULE_ID, RULESET_ID, ZONE_ID] },
+    label: "Create Protect endpoints",
+    method: "POST",
+    path: `zones/${ZONE_ID}/rulesets/${RULESET_ID}/rules`,
+    zoneId: ZONE_ID,
+    zoneName: "example.com",
+  }
+  const original = structuredClone(operation)
+  for (const approvalMode of Object.values(CONFIRMATION_APPROVAL_MODE)) {
+    const form = confirmationForm([operation], { approvalMode })
+    assertReadableForm(form)
+    const text = reviewText(form)
+    assert.match(text, /Existing rules: 3/)
+    assert.doesNotMatch(text, /ruleIds|large string|\\n/)
+    assert.match(text, /action: "block"/)
+    assert.match(text, /enabled: true/)
+    assert.match(text, /http\.request\.headers\["x-example"\]/)
+    assert.equal(text.match(/Protect endpoints/g).length, 1)
+    const source = text.split("\n").filter((line) => /^  [|>] /.test(line))
+      .map((line) => (line.startsWith("  | ") ? "\n" : "") + line.slice(4)).join("")
+    assert.equal(source, "\n" + expression)
+    assert.ok(form.fieldCount > 1)
+    assert.equal(form.requestedSchema.required.length, form.fieldCount)
+    for (const key of form.requestedSchema.required) {
+      assert.equal(form.requestedSchema.properties[key].oneOf[0].const, "decline")
+    }
+  }
+  assert.deepEqual(operation, original)
+})
+
+test("MCP expression additions and removals preserve long tokens and escape terminal controls", () => {
+  const token = "x".repeat(170)
+  const expression = `${token}\n\u001b\u202eend`
+  const rule = { action: "block", expression }
+  for (const [body, currentValue] of [
+    [rule, { action: rule.action }],
+    [{ action: rule.action }, rule],
+  ]) {
+    const form = confirmationForm([{
+      body, currentValue, label: "Edit rule", method: "PUT",
+      path: `zones/${ZONE_ID}/rulesets/${RULESET_ID}/rules/${RULE_ID}`,
+      zoneId: ZONE_ID, zoneName: "example.com",
+    }])
+    assertReadableForm(form)
+    const text = reviewText(form)
+    assert.match(text, /\\u001b\\u202eend/)
+    assert.equal(text.match(/x{2,}/g).join(""), token)
+  }
 })
 
 test("MCP confirmation paginates an operation with many small leaves", () => {
