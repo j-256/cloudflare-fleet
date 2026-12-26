@@ -521,6 +521,8 @@ The capture script drives the real dashboard through its deterministic local tes
 
 CI and release verification run `npm run screenshots:ci` and retain the generated images as browser evidence. After successful default-branch verification and any enabled deployments, CI publishes the generated cover to `docs/screenshots/cover.png` through an image-only pull request that retains the required checks and merges automatically. Repository settings must allow automatic merging and Actions-created pull requests; the workflow never approves pull request reviews. A superseded source revision cannot publish its cover; the newer revision's workflow owns that update. Pull requests render without publishing.
 
+On pushes, CI only proposes a new cover when dashboard or capture inputs change or the previous tip is unavailable. Dependency-only pushes still produce browser evidence. Use a manual verification run on `main` to force a comparison.
+
 ## Development
 
 Install the exact lockfile and browser once per checkout:
