@@ -795,6 +795,27 @@ function elicitationReviewText(request) {
     .join("\n")
 }
 
+test("MCP directs routine Cloudflare work to native tools and identifies Fleet workflows", async (context) => {
+  const { client } = await connectedFixture(context)
+  const [routing] = client.getInstructions().split("\n")
+  const { tools } = await client.listTools()
+  const descriptions = new Map(tools.map(({ name, description }) => [name, description]))
+
+  assert.match(routing, /Cloudflare's CLI, API, or official MCP directly/)
+  assert.match(routing, /one Worker's bindings/)
+  assert.match(routing, /Never .*bypass .*Fleet/)
+  assert.match(descriptions.get("inspect_worker"), /incident.*schedule/i)
+  assert.match(descriptions.get("inspect_worker"), /bindings.*Cloudflare/)
+  for (const name of ["list_zones", "list_resources"]) {
+    assert.match(descriptions.get(name), /Fleet.*(plan|policy)/)
+    assert.match(descriptions.get(name), /Cloudflare directly/)
+  }
+  for (const name of ["plan_fleet_change", "plan_fleet_changes"]) {
+    assert.match(descriptions.get(name), /Fleet review/)
+    assert.match(descriptions.get(name), /Cloudflare directly for routine edits/)
+  }
+})
+
 test("MCP server advertises the bounded fleet tools and accurate annotations", async (context) => {
   const { client } = await connectedFixture(context)
 

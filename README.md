@@ -266,6 +266,10 @@ Incident capture and verification append bounded reports with supersession links
 
 ## Operator CLI and MCP
 
+Use Cloudflare's CLI, API, or official MCP directly for routine reads and changes. For example, use Wrangler to check one Worker's bindings. Use Fleet to investigate a schedule finding when you need to compare the serving versions' handlers, invocation evidence, and saved schedule intent.
+
+Choose Fleet for inventory across resources, policy drift and alignment, incident assessment, or changes that need Fleet's review, activity history, and recovery tools. A blocked plan or pending write requires investigation. Never bypass a Fleet safeguard with a direct write.
+
 The fleet CLI exposes the dashboard's complete headless operator contract: audit, intent persistence, intent alignment, coverage-gap adoption, bounded direct changes, durable activity, guarded undo, hosted configuration, and state import. Text is the default for operators; `--format json` emits one structured JSON document on stdout while progress and diagnostics remain on stderr.
 
 ```sh
@@ -311,7 +315,7 @@ The stable exit contract is documented by `cloudflare-fleet --help`: success is 
 
 ### Bounded retrieval
 
-Start with a small read, resolve exact identifiers, and inspect the relevant facet before planning a change. The CLI and MCP use the same retrieval service in local and hosted modes:
+For a Fleet investigation or plan, resolve any missing identifiers and inspect the relevant facet. The CLI and MCP share the same retrieval service in local and hosted modes.
 
 | Operator question | CLI | MCP |
 | --- | --- | --- |
@@ -319,8 +323,8 @@ Start with a small read, resolve exact identifiers, and inspect the relevant fac
 | What did one operation change? | `activity get --id ID` | `get_activity` |
 | Which stored policies target this group or zone? | `intent list --group-id ID` or `intent list --zone-id ID` | `list_fleet_policies` |
 | What does one policy require? | `intent get --id ID` | `get_fleet_policy` |
-| What is this zone's exact identifier? | `zone list --name example.com` | `list_zones` |
-| Which records or rules can I inspect? | `resource list --kind dns-record --zone-id ID` | `list_resources` |
+| Which zone ID should this Fleet policy target? | `zone list --name example.com` | `list_zones` |
+| Which records can Fleet plan changes for? | `resource list --kind dns-record --zone-id ID` | `list_resources` |
 | What normalized facet key should I use? | `facet list --category "Zone settings"` | `list_facets` |
 | Why does this value agree or conflict with intent? | `facet inspect --category "Zone settings" --key always_use_https --zone-id ID` | `inspect_facet` |
 
@@ -394,7 +398,7 @@ The server registers diagnostic, read, plan, and apply tools for fleet audit, co
 - Plan: `plan_fleet_intent`, `plan_alignment`, `plan_fleet_adoption`, `plan_fleet_change`, `plan_fleet_changes`, and `plan_activity_undo`
 - Apply: `apply_fleet_intent`, `apply_alignment`, `apply_alignments`, `apply_fleet_adoption`, `apply_fleet_change`, `apply_fleet_changes`, and `apply_activity_undo`
 
-Use `list_review_queue` to find governed drift and `inspect_facet` to explain it. To bring Cloudflare into line with saved intent, use `plan_alignment` and `apply_alignment` for one selector or `apply_alignments` for several selectors under one approval. For an independently specified Cloudflare edit, use `plan_fleet_change` and `apply_fleet_change`. Use the plural direct-change tools for several edits under one approval.
+Use `list_review_queue` to find governed drift and `inspect_facet` to explain it. To bring Cloudflare into line with saved intent, use `plan_alignment` and `apply_alignment` for one selector or `apply_alignments` for several selectors under one approval. For a change that needs Fleet review and verification, such as copying a rule across zones, use `plan_fleet_change` and `apply_fleet_change`. Use `plan_fleet_changes` and `apply_fleet_changes` for several edits under one approval.
 
 For an interrupted hosted write, locate the pending journal with `list_activity`, inspect the affected resources, and use `plan_activity_recovery` and `apply_activity_recovery` to close the journal with an unknown outcome. To reverse a verified reversible write, use the guarded activity undo tools. To migrate or restore complete Fleet state, export it with `get_fleet_state` and use the state reconciliation tools.
 
